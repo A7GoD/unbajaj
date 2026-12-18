@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.unbajaj.v2" android:versionCode="1" android:versionName="2.0">
+    package="app.unbajaj.v2" android:versionCode="2" android:versionName="2.1.0">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
+    <queries>
+        <package android:name="com.google.android.apps.maps"/>
+    </queries>
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>

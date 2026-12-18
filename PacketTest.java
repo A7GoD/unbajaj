@@ -11,5 +11,8 @@ public class PacketTest {
         byte[] far = Packet.encode(new Step(74, 2250, "High St"));
         if (far[0] != 1 || far[2] != 25 || far[4] != 2 || far[14] != 7 || far[15] != 'H')
             throw new AssertionError("Kilometres");
+        byte[] round = Packet.encode(new Step(85, 100, "Exit 3", 2));
+        if ((round[7] & 255) != 32 || (round[47] & 255) != 226)
+            throw new AssertionError("Roundabout angle/checksum");
     }
 }

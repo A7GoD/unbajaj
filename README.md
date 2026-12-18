@@ -2,6 +2,8 @@
 
 [Download the Android APK](https://github.com/A7GoD/unbajaj/releases/latest/download/unbajaj-v2.apk)
 
+Version 2.1.0
+
 A standalone Android companion for forwarding Google Maps directions to a
 Pulsar N250 instrument cluster over Bluetooth LE. No Bajaj account, registration,
 or internet permission. Google Maps handles routing on the phone.
@@ -23,16 +25,24 @@ are saved locally. The app does not save routes or notification text.
 ## Compatibility
 
 Designed for the 2026 Pulsar N250 and English Maps instructions. The parser
-supports initial compass headings and text maneuvers with distances.
+supports initial compass headings and text maneuvers with distances. Except for
+an initial heading, a recognizable next distance is required. If Maps resources
+are unavailable, text parsing remains available. The phone screen does not need
+to stay on.
 
-| Maps instruction | v2.0 support |
+Version 2.1 locally reads installed Google Maps SVG resources through a narrow
+package-visibility query and compares their bitmap alpha masks. It bundles no
+Maps assets, uses no internet, and requests no additional permissions. Shared
+or ambiguous icons have limited coverage; English guidance is preferred to
+disambiguate forks and ramps. This is not full maneuver coverage.
+
+| Maps instruction | v2.1 support |
 | --- | --- |
 | Straight, left, right, slight or sharp turns | Yes, for recognized English text |
 | U-turn, merge, keep or bear left/right | Yes, for recognized English text |
-| Y-fork | Keep arrow for “keep left/right”; no dedicated fork symbol |
-| Roundabout and numbered exits | No |
-| Dedicated ramp or exit arrows | No |
-| Direction shown only as an image | No |
+| Y-fork and ramps | Some icons may be shared or ambiguous; English guidance helps distinguish forks and ramps |
+| Roundabout | Clockwise/counterclockwise and angle can be read from a recognizable icon; numbered exit comes from text |
+| Direction shown only as an image | Limited to recognizable, unambiguous Maps icons |
 
 Bluetooth acknowledgement does not
 confirm that the cluster displayed the turn. Verify the display while parked.
@@ -52,5 +62,14 @@ its signature and alignment. It creates a local signing key in `.local/`.
 Local builds cannot update the published APK because their signatures differ.
 For release builds, `UNBAJAJ_SIGNING_DIR` points to a directory containing
 `unbajaj.p12` and a `password` file.
+
+Optional developer check on Windows, using a locally pulled Maps base APK
+(the APK and its assets are not shared):
+
+```powershell
+python tests/check-device.py path-to-maps-base.apk --serial SERIAL
+```
+
+Add `--independent` to use PyMuPDF for independent SVG rendering.
 
 Independent project, unaffiliated with Bajaj Auto or Google.

@@ -16,6 +16,7 @@ final class Packet {
         frame[2] = (byte)(m < 1000 ? 0 : m % 1000 / 10);
         frame[4] = (byte)whole;
         frame[5] = (byte)(whole >> 8);
+        frame[7] = (byte)((step == null ? 0 : (step.angle & 15)) << 4);
         frame[12] = 5; // total in metres, GPS active
         if (step != null) {
             String label = step.label.replaceAll("[^a-zA-Z0-9.]+", " ").trim();
