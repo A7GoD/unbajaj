@@ -1,0 +1,9 @@
+.local/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+password
+__pycache__/
+PRODUCT.md
