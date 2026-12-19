@@ -2,7 +2,7 @@
 
 [Download the Android APK](https://github.com/A7GoD/unbajaj/releases/latest/download/unbajaj-v2.apk)
 
-Version 2.1.0
+Version 2.2.0
 
 A standalone Android companion for forwarding Google Maps directions to a
 Pulsar N250 instrument cluster over Bluetooth LE. No Bajaj account, registration,
@@ -13,11 +13,26 @@ or internet permission. Google Maps handles routing on the phone.
 1. Install the APK on Android 13 or newer. Disconnect other apps using the bike.
 2. Turn on the ignition. Tap **Find bike**, allow Nearby devices, select your
    cluster and accept Android's pairing prompt if shown.
-3. While parked, use **Test display** with Maps navigation stopped. Look for
-   a left turn in 200 m, followed by a clear display after six seconds.
+3. While parked, use the navigation simulator (choose one scenario or run all).
+   Its distance counts down 200 → 100 → 50 metres. It stops if you exit the
+   simulator or start live Maps navigation.
 4. Grant **Unbajaj v2** notification access and start a route in Google Maps.
-   The app remembers the selected bike and retries lost connections until
-   you tap **Disconnect**.
+   The app remembers the selected bike and retries lost connections until you
+   tap **Disconnect**.
+
+## Automatic bike connection
+
+Opt in using the automatic connection setting for a saved bike, which may
+already be bonded. Android will ask you to confirm a Companion Device
+association while the cluster is advertising; Nearby devices and system
+companion permissions are required.
+Location services may also need to be enabled during association. Android
+detects the bike's Bluetooth presence, not its ignition state. No internet or
+separate account is required. Disconnect pauses automatic connection until the
+bike disappears and returns; turn the automatic setting off to disable it.
+
+The optional navigation-arrow blink setting may blink the arrow under 100 m
+when supported. It is not a road indicator or handlebar turn signal.
 
 The listener filters for Google Maps. The selected Bluetooth address and name
 are saved locally. The app does not save routes or notification text.
@@ -30,13 +45,15 @@ an initial heading, a recognizable next distance is required. If Maps resources
 are unavailable, text parsing remains available. The phone screen does not need
 to stay on.
 
-Version 2.1 locally reads installed Google Maps SVG resources through a narrow
-package-visibility query and compares their bitmap alpha masks. It bundles no
-Maps assets, uses no internet, and requests no additional permissions. Shared
-or ambiguous icons have limited coverage; English guidance is preferred to
-disambiguate forks and ramps. This is not full maneuver coverage.
+Version 2.2 locally reads installed Google Maps SVG resources through a narrow
+package-visibility query and compares their bitmap alpha masks. Bitmap matching
+itself requires no additional permissions. Version 2.2 declares Android
+companion presence and foreground service permissions for automatic connection.
+It bundles no Maps assets and uses no internet. Shared or ambiguous icons have
+limited coverage; English guidance is preferred to disambiguate forks and
+ramps. This is not full maneuver coverage.
 
-| Maps instruction | v2.1 support |
+| Maps instruction | v2.2 support |
 | --- | --- |
 | Straight, left, right, slight or sharp turns | Yes, for recognized English text |
 | U-turn, merge, keep or bear left/right | Yes, for recognized English text |

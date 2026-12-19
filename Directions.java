@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.os.*;
 import android.service.notification.*;
 import android.util.Log;
+import java.util.LinkedHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -12,18 +13,26 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class Directions extends NotificationListenerService {
     static Step step;
     static String state = "Waiting for notification access";
+    private static String key;
     private static final String TAG = "UnbajajV2";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicLong generation = new AtomicLong();
-    private String key;
+    private final LinkedHashMap<String, Notification> navigation = new LinkedHashMap<>();
     private Arrows arrows;
     private String lastStatus = "";
-    private final Runnable stale = () -> clear("Waiting for a fresh Maps update");
+    private final Runnable stale = () -> {
+        step = null;
+        state = "Maps active · Waiting for a fresh update";
+        lastStatus = "";
+    };
+
+    static boolean active() { return key != null; }
 
     private void clear(String message) {
         generation.incrementAndGet();
         main.removeCallbacks(stale);
+        navigation.clear();
         key = null;
         step = null;
         state = message;
@@ -44,7 +53,11 @@ public final class Directions extends NotificationListenerService {
         super.onDestroy();
     }
     @Override public void onNotificationRemoved(StatusBarNotification n) {
-        if (n != null && n.getKey().equals(key)) clear("Waiting for Google Maps");
+        if (n == null || navigation.remove(n.getKey()) == null || !n.getKey().equals(key)) return;
+        String latest = null;
+        for (String candidate : navigation.keySet()) latest = candidate;
+        if (latest == null) clear("Waiting for Google Maps");
+        else read(latest, navigation.get(latest));
     }
 
     private static String get(Bundle b, String field) {
@@ -58,7 +71,10 @@ public final class Directions extends NotificationListenerService {
         final Notification notification;
         try {
             notification = n.getNotification();
-            if ((notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+            if ((notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+                onNotificationRemoved(n);
+                return;
+            }
         } catch (RuntimeException e) { return; }
         boolean nav = "navigation".equals(notification.category) ||
             "navigation_status_notification_group".equals(notification.getGroup());
@@ -69,8 +85,20 @@ public final class Directions extends NotificationListenerService {
             return;
         }
 
+        navigation.remove(n.getKey());
+        navigation.put(n.getKey(), notification);
+        Link link = Link.current;
+        if (link != null) link.cancelSimulation();
+        read(n.getKey(), notification);
+    }
+
+    private void read(String notificationKey, Notification notification) {
         final long ticket = generation.incrementAndGet();
-        final String notificationKey = n.getKey();
+        if (!notificationKey.equals(key)) {
+            main.removeCallbacks(stale);
+            step = null;
+            state = "Maps active · Reading instruction";
+        }
         key = notificationKey;
         final Bundle extras;
         Bundle copied;
@@ -98,7 +126,6 @@ public final class Directions extends NotificationListenerService {
             final String matched = instruction;
             main.post(() -> {
                 if (generation.get() != ticket) return;
-                key = notificationKey;
                 step = next;
                 state = next == null ? "Maps active · Unrecognized instruction" :
                     next.meters + " m   " + next.label;

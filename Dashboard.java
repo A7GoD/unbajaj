@@ -4,6 +4,7 @@ import android.app.*;
 import android.bluetooth.*;
 import android.bluetooth.le.*;
 import android.content.*;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
@@ -18,14 +19,15 @@ public final class Dashboard extends Activity {
     private SharedPreferences prefs;
     private BluetoothAdapter adapter;
     private LinearLayout column;
-    private TextView bike, status, maps, sent;
-    private Button connect, change, access, test;
+    private TextView bike, status, maps, sent, autoStatus, simulatorStatus, simulatorStep;
+    private Button connect, change, access, autoConnect, chooseTurn, playTurn, playAll, stopSimulation;
+    private int turnIndex;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private AlertDialog picker;
+    private AlertDialog picker, simulatorDialog;
     private BluetoothLeScanner scanner;
     private final ArrayList<BluetoothDevice> found = new ArrayList<>();
     private ArrayAdapter<String> names;
-    private boolean chooseAfterGrant;
+    private boolean chooseAfterGrant, resumed;
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private void add(View view, int top) {
@@ -45,19 +47,24 @@ public final class Dashboard extends Activity {
         add(t, gap);
         return t;
     }
+    private void heading(String title, int gap) {
+        text(title, 12, MINT, gap).setAccessibilityHeading(true);
+    }
     private Button button(String name, boolean primary, int gap, View.OnClickListener click) {
         Button b = new Button(this);
         b.setText(name);
         b.setAllCaps(false);
         b.setTextSize(16);
-        b.setTextColor(primary ? INK : MINT);
+        int[][] states = {{-android.R.attr.state_enabled}, {}};
+        b.setTextColor(new ColorStateList(states, new int[]{0xff829b97, primary ? INK : MINT}));
         b.setMinHeight(dp(52));
         b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(18), dp(10), dp(18), dp(10));
         GradientDrawable shape = new GradientDrawable();
         shape.setCornerRadius(dp(26));
-        shape.setColor(primary ? MINT : 0xff1b3231);
+        shape.setColor(new ColorStateList(states, new int[]{0xff172827, primary ? MINT : 0xff1b3231}));
         b.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x40000000), shape, null));
+            ColorStateList.valueOf(primary ? 0x40000000 : 0x36a5f5cd), shape, null));
         b.setOnClickListener(click);
         add(b, gap);
         return b;
@@ -67,6 +74,7 @@ public final class Dashboard extends Activity {
         super.onCreate(saved);
         prefs = getSharedPreferences("bike", 0);
         adapter = getSystemService(BluetoothManager.class).getAdapter();
+        getWindow().setDecorFitsSystemWindows(false);
         ScrollView root = new ScrollView(this);
         root.setBackgroundColor(INK);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -80,49 +88,160 @@ public final class Dashboard extends Activity {
         root.addView(column);
         setContentView(root);
         text("Unbajaj v2", 20, MINT, 0).setTypeface(Typeface.DEFAULT_BOLD);
-        bike = text("", 34, 0xfff0faf7, 36);
+        bike = text("", 34, 0xfff0faf7, 22);
         status = text("", 17, SOFT, 6);
         connect = button("", true, 22, v -> {
             if (Link.current != null) Link.current.finishRide();
             else begin(!prefs.contains("address"));
         });
         change = button("Change bike", false, 10, v -> begin(true));
-        text("GOOGLE MAPS", 12, MINT, 36);
+        heading("GOOGLE MAPS", 28);
         maps = text("", 20, 0xfff0faf7, 8);
         access = button("Allow notification access", false, 16, v ->
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        text("CLUSTER", 12, MINT, 34);
+        heading("CLUSTER", 28);
         sent = text("", 17, SOFT, 8);
-        test = button("Test display", false, 14, v -> new AlertDialog.Builder(this)
-            .setTitle("Test while parked")
-            .setMessage("Show a left turn in 200 m for six seconds, then clear it.")
-            .setNegativeButton("Cancel", null).setPositiveButton("Send test", (d, w) -> {
-                if (Link.current != null) Link.current.test();
-            }).show());
-        text("Use only one bike app at a time. Disconnect Ride Connect and Unbajaj before connecting here.", 14, SOFT, 30);
+
+        heading("PARKED NAVIGATION SIMULATOR", 28);
+        simulatorStatus = text("", 15, SOFT, 8);
+        simulatorStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        simulatorStep = text("", 16, 0xfff0faf7, 6);
+        chooseTurn = button("Choose turn", false, 12, v -> pickTurn());
+        playTurn = button("Play selected turn", true, 8, v -> confirmSimulation(false));
+        stopSimulation = button("Stop simulation", true, 8, v -> {
+            Link link = Link.current;
+            if (link != null) link.cancelSimulation();
+            renderSimulator(link);
+        });
+        playAll = button("Play all turns", false, 8, v -> confirmSimulation(true));
+
+        heading("SETTINGS", 28);
+        Switch blink = new Switch(this);
+        blink.setText("Blink navigation arrows");
+        blink.setTextSize(16);
+        blink.setTextColor(0xfff0faf7);
+        blink.setMinHeight(dp(48));
+        blink.setSwitchPadding(dp(12));
+        blink.setThumbTintList(new ColorStateList(
+            new int[][]{{android.R.attr.state_checked}, {}}, new int[]{MINT, SOFT}));
+        blink.setTrackTintList(ColorStateList.valueOf(0xff658580));
+        blink.setChecked(prefs.getBoolean("blink", true));
+        blink.setOnCheckedChangeListener((control, checked) -> {
+            prefs.edit().putBoolean("blink", checked).apply();
+            renderSimulator(Link.current);
+        });
+        add(blink, 6);
+        text("Under 100 m, this controls blinking on the console navigation arrow only. Physical indicators are unaffected.", 14, SOFT, 2);
+        autoConnect = button("", false, 14, v -> {
+            if (!prefs.contains("address")) return;
+            if (Presence.enabled(this)) Presence.disable(this);
+            else Presence.enable(this);
+            renderAutoConnect(true);
+        });
+        autoStatus = text("", 14, SOFT, 6);
+        autoStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        text("Use only one bike app at a time. Disconnect Ride Connect and Unbajaj before connecting here.", 14, SOFT, 24);
+    }
+
+    private void pickTurn() {
+        if (simulatorDialog != null) return;
+        simulatorDialog = new AlertDialog.Builder(this)
+            .setTitle("Choose a turn to preview")
+            .setSingleChoiceItems(Simulator.NAMES, turnIndex, (dialog, index) -> {
+                turnIndex = index;
+                dialog.dismiss();
+                renderSimulator(Link.current);
+            })
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener(dialog -> simulatorDialog = null)
+            .show();
+    }
+
+    private boolean canSimulate(Link link) {
+        return resumed && link != null && link.ready() && !link.testing() && !Directions.active();
+    }
+
+    private void confirmSimulation(boolean all) {
+        Link link = Link.current;
+        if (!canSimulate(link) || simulatorDialog != null) return;
+        int index = turnIndex;
+        simulatorDialog = new AlertDialog.Builder(this)
+            .setTitle("Are you parked?")
+            .setMessage("The simulator sends sample directions to the bike console. Only start while parked.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("I’m parked · Start", (dialog, which) -> {
+                if (Link.current == link && canSimulate(link)) link.simulate(index, all);
+                else Toast.makeText(this, "Simulation is unavailable now.", Toast.LENGTH_SHORT).show();
+                renderSimulator(Link.current);
+            })
+            .setOnDismissListener(dialog -> simulatorDialog = null)
+            .show();
+    }
+
+    private void renderSimulator(Link link) {
+        Step current = link == null ? null : link.simulation();
+        boolean playing = current != null;
+        boolean ready = !playing && canSimulate(link);
+        String state = playing ? "Simulation running on the console" :
+            Directions.active() ? "Preview only · Google Maps navigation is active" :
+            ready ? "Ready to play on the console while parked" :
+            link == null ? "Preview only · Connect to the bike to play" :
+            "Preview only · Waiting for the bike connection";
+        updateText(simulatorStatus, state);
+        Step step = playing ? current : Simulator.sample(turnIndex, 50);
+        boolean blinking = prefs.getBoolean("blink", true) && Packet.blinks(step);
+        String distance = String.format(Locale.getDefault(), "%d m", step.meters);
+        String prefix = playing ? "" : "Preview: ";
+        updateText(simulatorStep, prefix + step.label + " · " + distance +
+            (blinking ? " · Arrow blinking" : " · Arrow steady"));
+        chooseTurn.setEnabled(!playing);
+        playTurn.setVisibility(playing ? View.GONE : View.VISIBLE);
+        playTurn.setEnabled(ready);
+        stopSimulation.setVisibility(playing ? View.VISIBLE : View.GONE);
+        playAll.setEnabled(ready);
+    }
+
+    private void renderAutoConnect(boolean saved) {
+        autoConnect.setVisibility(saved ? View.VISIBLE : View.GONE);
+        autoStatus.setVisibility(saved ? View.VISIBLE : View.GONE);
+        if (!saved) return;
+        updateText(autoConnect, Presence.enabled(this) ? "Disable auto-connect" : "Enable auto-connect");
+        updateText(autoStatus, Presence.status(this) +
+            "\nTurn on the bike’s ignition for Android’s companion-device setup. Auto-connect runs when the bike appears.");
+    }
+
+    private void updateText(TextView view, String value) {
+        if (!value.contentEquals(view.getText())) view.setText(value);
     }
 
     private final Runnable render = new Runnable() {
         public void run() {
             boolean saved = prefs.contains("address");
             Link link = Link.current;
-            bike.setText(prefs.getString("name", "Choose your bike"));
-            status.setText(saved ? Link.state : "Turn on the ignition and select your cluster.");
-            connect.setText(link != null ? "Disconnect" : saved ? "Connect" : "Find bike");
+            updateText(bike, prefs.getString("name", "Choose your bike"));
+            updateText(status, saved ? Link.state : "Turn on the ignition and select your cluster.");
+            updateText(connect, link != null ? "Disconnect" : saved ? "Connect" : "Find bike");
             change.setVisibility(saved && link == null ? View.VISIBLE : View.GONE);
-            maps.setText(Directions.state);
+            updateText(maps, Directions.state);
             boolean allowed = getSystemService(NotificationManager.class)
                 .isNotificationListenerAccessGranted(new ComponentName(Dashboard.this, Directions.class));
             access.setVisibility(allowed ? View.GONE : View.VISIBLE);
-            sent.setText(link != null && link.testing() ? "Testing left turn · 200 m" : Link.delivery);
-            test.setVisibility(link != null && link.ready() && !link.testing() && Directions.step == null ?
-                View.VISIBLE : View.GONE);
+            updateText(sent, Link.delivery);
+            renderSimulator(link);
+            renderAutoConnect(saved);
             main.postDelayed(this, 600);
         }
     };
-    @Override protected void onResume() { super.onResume(); render.run(); }
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        render.run();
+    }
     @Override protected void onPause() {
+        resumed = false;
         main.removeCallbacks(render);
+        if (Link.current != null) Link.current.cancelSimulation();
+        if (simulatorDialog != null) simulatorDialog.dismiss();
         if (picker != null) picker.dismiss();
         super.onPause();
     }
@@ -144,16 +263,27 @@ public final class Dashboard extends Activity {
     }
     @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(id, permissions, results);
+        if (id != 1) return;
         if (allowed()) begin(chooseAfterGrant);
         else Toast.makeText(this, "Allow Nearby devices in app settings to connect", Toast.LENGTH_LONG).show();
     }
     private void select(BluetoothDevice device) {
+        String address = device.getAddress();
+        String previous = prefs.getString("address", null);
+        boolean changed = previous != null && !previous.equalsIgnoreCase(address);
+        if (changed && Link.current != null) {
+            Toast.makeText(this, "Disconnect the current bike before changing bikes.", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (device.getBondState() == BluetoothDevice.BOND_NONE && !device.createBond()) {
             Toast.makeText(this, "Could not start pairing. Check Bluetooth settings.", Toast.LENGTH_LONG).show();
             return;
         }
-        prefs.edit().putString("address", device.getAddress())
-            .putString("name", device.getName() == null ? device.getAddress() : device.getName()).apply();
+        if (changed) Presence.disable(this);
+        String name = device.getName();
+        prefs.edit().putString("address", address)
+            .putString("name", name == null ? address : name).apply();
+        Presence.resume(this);
         startForegroundService(new Intent(this, Link.class));
     }
     private void showDevice(BluetoothDevice device) {

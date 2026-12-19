@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as path:
     classes = tmp/'classes'
     run(jdk/'javac.exe', '--release', '8', '-Xlint:-options', '-encoding', 'UTF-8', '-classpath',
         android, '-d', classes, 'Step.java', 'Packet.java', 'Dashboard.java', 'Directions.java', 'Link.java',
-        'Arrows.java', 'Svg.java')
+        'Arrows.java', 'Svg.java', 'Presence.java', 'Simulator.java')
     run(jdk/'javac.exe', '-encoding', 'UTF-8', '-cp', classes, '-d', tmp, 'PacketTest.java', 'StepTest.java')
     for test in ['PacketTest', 'StepTest']:
         run(java, '-cp', f'{classes};{tmp}', 'unbajaj.' + test)
