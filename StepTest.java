@@ -2,15 +2,17 @@ package unbajaj;
 
 public class StepTest {
     public static void main(String[] args) {
-        Step heading = Step.notification("Head south", null, null, "", "Head south", "", "");
-        if (heading == null || heading.symbol != 71 || heading.meters != 0 ||
-            !heading.label.equals("Head south")) throw new AssertionError("S23 initial heading");
+        if (Step.notification("Head south", null, null, "", "Head south", "", "straight") != null)
+            throw new AssertionError("Duplicate heading without a distance");
         Step turn = Step.notification("Turn left onto High St", null, "", "150 m", "", "", "");
         if (turn == null || turn.symbol != 73 || turn.meters != 150)
             throw new AssertionError("ProgressStyle distance");
         if (Step.notification("Turn right", null, "", "", "", "", "") != null)
             throw new AssertionError("Missing turn distance must not imply turn now");
-        check("0 m", "Head south", "", 71, 0);
+        check("0 m", "Head south", "", 0, 0);
+        check("0 m Turn left onto Main St", "", "turn left", 73, 0);
+        check("0 m", "", "turn right", 74, 0);
+        check("1 ft", "Turn right", "", 0, 0);
         check("200 m - Turn left onto High St", "", "", 73, 200);
         check("1.2 km", "Keep right at the fork", "", 82, 1200);
         check("1,5 km · NH 48", "30 min · 22 km", "ic_turn_right", 74, 1500);
@@ -18,7 +20,16 @@ public class StepTest {
         check("50 m • Turn right then turn left", "", "", 74, 50);
         check("150 m - Left Bank Road", "25 min · 10 km", "", 0, 0);
         check("Rerouting…", "Turn left", "", 0, 0);
+        check("100 m - Turn left", "Recalculating route…", "turn left", 0, 0);
         check("40 min · 5 km", "Turn right", "", 0, 0);
+        check("5 km · 12 min · ETA 4:30", "Turn right", "turn right", 0, 0);
+        check("5 km · ETA 4:30", "Turn right", "turn right", 0, 0);
+        check("5 km | 4:30 PM ETA", "Turn right", "turn right", 0, 0);
+        check("5 km to destination", "Turn right", "turn right", 0, 0);
+        Step withSummary = Step.notification("5 km · 12 min · ETA 4:30", "Turn right", "",
+            "80 m", "", "", "turn right");
+        if (withSummary == null || withSummary.meters != 80 || !withSummary.label.equals("Turn right"))
+            throw new AssertionError("Ignore route summary when actual turn distance is present");
         check("100 m - At the roundabout take the second exit", "", "", 0, 0);
         Step fork = Step.parse("100 m - Keep right at the fork", "", "");
         if (fork == null || fork.symbol != 82) throw new AssertionError("fork wording");
@@ -71,6 +82,7 @@ public class StepTest {
         if (uturnStreet == null || uturnStreet.symbol != 79 || !uturnStreet.label.equals("Right Bank Road"))
             throw new AssertionError("street name must not set U-turn direction");
         check("100 m", "U-turn right onto Left Bank Road", "u turn left", 0, 0);
+        check("100 m", "Turn left onto Sharp Right Lane", "turn left", 73, 100);
     }
 
     static void check(String title, String text, String icon, int code, int meters) {

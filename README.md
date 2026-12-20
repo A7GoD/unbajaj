@@ -2,7 +2,7 @@
 
 [Download the Android APK](https://github.com/A7GoD/unbajaj/releases/latest/download/unbajaj-v2.apk)
 
-Version 2.2.0
+Version 2.3.0 · [Changelog](CHANGELOG.md)
 
 A standalone Android companion for forwarding Google Maps directions to a
 Pulsar N250 instrument cluster over Bluetooth LE. No Bajaj account, registration,
@@ -17,6 +17,13 @@ or internet permission. Google Maps handles routing on the phone.
    Its distance counts down 200 → 100 → 50 metres. It stops if you exit the
    simulator or start live Maps navigation.
 4. Grant **Unbajaj v2** notification access and start a route in Google Maps.
+   Unbajaj sends ETA (arrival time) and ETD (remaining route distance) when
+   available from Maps. The [standard N250 JR34 manual, p. 15](https://cdn.bajajauto.com/-/media/assets/bajajauto/customer-service/owners-manual/owners-manual-pdf/owner-manual-pdf-2026/pulsar-n250.pdf#page=15)
+   lists both on the information display. ETA uses the arrival clock time in
+   the notification. ETD uses the route summary distance or, for Maps progress
+   notifications with metre counts, total distance minus distance travelled.
+   Near-turn estimated distances use the last known distance for
+   that same maneuver and route progress; they are estimates, not live telemetry.
    The app remembers the selected bike and retries lost connections until you
    tap **Disconnect**.
 
@@ -31,29 +38,43 @@ detects the bike's Bluetooth presence, not its ignition state. No internet or
 separate account is required. Disconnect pauses automatic connection until the
 bike disappears and returns; turn the automatic setting off to disable it.
 
-The optional navigation-arrow blink setting may blink the arrow under 100 m
-when supported. It is not a road indicator or handlebar turn signal.
-
 The listener filters for Google Maps. The selected Bluetooth address and name
-are saved locally. The app does not save routes or notification text.
+are saved locally. The cluster panel shows connection diagnostics. A bounded
+event log in the app-specific `nav-link.txt` file distinguishes Bluetooth
+disconnects from navigation stops. It contains no routes or notification text.
+
+The parked simulator's sample ETA and remaining distance are clearly marked as
+test data and shown only while a simulation is playing.
+
+## Checking connection stability
+
+On compatible clusters the app sends a separate phone-status heartbeat once a
+second, including while Maps is idle. It carries a counter and a coarse battery
+level, with caller details and phone model left blank. This targets the N250
+standard JR34 general-status protocol (55 bytes).
+
+While parked with the ignition on, connect and run all simulator scenarios
+(about three minutes). Check the drop and reconnect counts before and after.
+If the link drops, `Android/data/app.unbajaj.v2/files/nav-link.txt` on the
+phone records heartbeat activity and Bluetooth status codes.
 
 ## Compatibility
 
 Designed for the 2026 Pulsar N250 and English Maps instructions. The parser
-supports initial compass headings and text maneuvers with distances. Except for
-an initial heading, a recognizable next distance is required. If Maps resources
+waits for a usable next-turn distance instead of sending 0 m for a compass
+heading alone. If Maps resources
 are unavailable, text parsing remains available. The phone screen does not need
 to stay on.
 
-Version 2.2 locally reads installed Google Maps SVG resources through a narrow
+Version 2.3 locally reads installed Google Maps SVG resources through a narrow
 package-visibility query and compares their bitmap alpha masks. Bitmap matching
-itself requires no additional permissions. Version 2.2 declares Android
+itself requires no additional permissions. Version 2.3 declares Android
 companion presence and foreground service permissions for automatic connection.
 It bundles no Maps assets and uses no internet. Shared or ambiguous icons have
 limited coverage; English guidance is preferred to disambiguate forks and
 ramps. This is not full maneuver coverage.
 
-| Maps instruction | v2.2 support |
+| Maps instruction | v2.3 support |
 | --- | --- |
 | Straight, left, right, slight or sharp turns | Yes, for recognized English text |
 | U-turn, merge, keep or bear left/right | Yes, for recognized English text |
@@ -74,7 +95,7 @@ nonstandard locations.
 python build.py
 ```
 
-The script runs parser and packet tests, builds `unbajaj-debug.apk`, then checks
+The script runs packet, parser, and guidance tests, builds `unbajaj-debug.apk`, then checks
 its signature and alignment. It creates a local signing key in `.local/`.
 Local builds cannot update the published APK because their signatures differ.
 For release builds, `UNBAJAJ_SIGNING_DIR` points to a directory containing

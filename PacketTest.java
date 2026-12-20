@@ -1,6 +1,7 @@
 package unbajaj;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -10,7 +11,9 @@ public class PacketTest {
         byte[] stop = Packet.encode(null);
         if (start.length != 48 || start[0] != 17 || start[1] != 71 || start[47] != 93 ||
             stop[0] != 16 || stop[1] != 0 || stop[47] != 21) throw new AssertionError("Lifecycle");
-        if (Packet.blinks(Packet.START) || Packet.blinks(null)) throw new AssertionError("Lifecycle blink");
+        Trip trip = new Trip(17 * 60 + 42, 6700);
+        if (!Arrays.equals(start, Packet.encode(Packet.START, trip)) ||
+            !Arrays.equals(stop, Packet.encode(null, trip))) throw new AssertionError("Lifecycle trip data");
         byte[] near = Packet.encode(new Step(73, 500, ""));
         if (near[4] != (byte)244 || near[5] != 1 || near[47] != 84) throw new AssertionError("Metres");
         byte[] far = Packet.encode(new Step(74, 2250, "High St"));
@@ -20,15 +23,81 @@ public class PacketTest {
         if (round[1] != 85 || round[7] != 32 || (round[47] & 255) != 226)
             throw new AssertionError("Roundabout at 100m");
         Step closer = new Step(85, 99, "Exit 3", 2);
-        byte[] blink = Packet.encode(closer);
-        byte[] steady = Packet.encode(closer, false);
-        if (blink[1] != 117 || blink[7] != 32 || blink[47] != 1 ||
-            steady[1] != 85 || steady[7] != 32 || (steady[47] & 255) != 225 ||
-            closer.symbol != 85 || closer.meters != 99 || closer.angle != 2)
+        byte[] steady = Packet.encode(closer);
+        if (steady[1] != 85 || steady[7] != 32 || (steady[47] & 255) != 225)
             throw new AssertionError("Roundabout at 99m");
+        if (!Arrays.equals(steady, Packet.encode(closer, Trip.EMPTY)) ||
+            !Arrays.equals(steady, Packet.encode(closer, null))) throw new AssertionError("Unknown trip");
 
+        testTripParsing();
+        testHeartbeat();
+        testTripEncoding(closer);
         testGlyphs();
         testSimulator();
+    }
+
+    private static void testHeartbeat() {
+        int[] percentages = {-1, 0, 19, 20, 39, 40, 59, 60, 79, 80, 99, 100, 101};
+        int[] levels = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4};
+        for (int i = 0; i < percentages.length; i++) {
+            int sequence = 254 + i;
+            byte[] frame = Packet.heartbeat(sequence, percentages[i]);
+            if (frame.length != 55 || (frame[0] & 255) != 0xc0 ||
+                (frame[1] & 255) != (levels[i] << 3) || frame[4] != 1 ||
+                (frame[53] & 255) != (sequence & 255))
+                throw new AssertionError("Heartbeat format at " + percentages[i] + "%");
+            for (int index = 0; index < frame.length; index++) {
+                if (index != 0 && index != 1 && index != 4 && index != 53 && frame[index] != 0)
+                    throw new AssertionError("Heartbeat idle field " + index);
+            }
+        }
+    }
+
+    private static void testTripParsing() {
+        checkTrip(Trip.parse("Arrive 12:13\u202fam", null, null, 3, 9459, true),
+                  13, 9456, "ETA 12:13 AM · 9.5 km remaining");
+        checkTrip(Trip.parse(null, null, "18 min · 6,7\u00a0km · 5:42 PM ETA", 3, 9459, true),
+                  17 * 60 + 42, 6700, "ETA 5:42 PM · 6.7 km remaining");
+        checkTrip(Trip.parse(null, "ETA 18:31", "350 m · Turn left", 3, 9459, false),
+                  18 * 60 + 31, -1, "ETA 6:31 PM");
+        checkTrip(Trip.parse("Arrive at 12:00 PM", null, null, 3, 100, true),
+                  12 * 60, -1, "ETA 12:00 PM");
+        checkTrip(Trip.parse("Arrive 00:00", null, null, 75, 90, true), 0, 15, "ETA 12:00 AM · 15 m remaining");
+        checkTrip(Trip.parse(null, "1 h 18 min • 1 mi", null, 4, 3, true),
+                  -1, 1609, "1.6 km remaining");
+        checkTrip(Trip.parse(null, null, "Distance to destination: 500 m", -1, 9459, true),
+                  -1, 500, "500 m remaining");
+        checkTrip(Trip.parse(null, null, null, 90, 90, true), -1, 0, "0 m remaining");
+        checkTrip(Trip.parse("18 min", "6.7 km", "350 m · Turn left · 18 min", 4, 3, true),
+                  -1, -1, "");
+        checkTrip(Trip.parse("ETA 13:00 PM", "Arrive 24:00", "ETA 18:60", -1, 9459, true),
+                  -1, -1, "");
+        if (Trip.parse(null, null, null, 0, 0, true) != Trip.EMPTY)
+            throw new AssertionError("Missing trip");
+    }
+
+    private static void checkTrip(Trip trip, int eta, int remaining, String display) {
+        if (trip.etaMinutes != eta || trip.remainingMeters != remaining || !trip.display().equals(display))
+            throw new AssertionError("Expected " + display + ", got " + trip.display());
+    }
+
+    private static void testTripEncoding(Step step) {
+        checkTripFrame(step, new Trip(17 * 60 + 42, 9456), 145, 42, 0x25, 45, 9, 0, 4);
+        checkTripFrame(step, new Trip(10 * 60 + 59, 512), 17, 59, 0x2a, 0, 0, 2, 5);
+        checkTripFrame(step, new Trip(12 * 60, -1), 145, 0, 0x2c, 0, 0, 0, 5);
+        checkTripFrame(step, new Trip(0, -1), 17, 0, 0x2c, 0, 0, 0, 5);
+        checkTripFrame(step, new Trip(-1, 1000), 17, 0, 0x20, 0, 1, 0, 4);
+    }
+
+    private static void checkTripFrame(Step step, Trip trip, int flags, int minute, int angleAndHour,
+                                       int fraction, int wholeLo, int wholeHi, int gpsAndUnit) {
+        byte[] frame = Packet.encode(step, trip);
+        if (frame.length != 48 || (frame[0] & 255) != flags || frame[1] != step.symbol ||
+            frame[2] != 0 || frame[3] != 0 || frame[4] != step.meters || frame[5] != 0 ||
+            frame[6] != minute || frame[7] != angleAndHour || frame[8] != fraction ||
+            frame[9] != 0 || frame[10] != wholeLo || frame[11] != wholeHi || frame[12] != gpsAndUnit)
+            throw new AssertionError("Trip frame: " + trip.display());
+        checkChecksum(frame, trip.display());
     }
 
     private static void testGlyphs() {
@@ -50,30 +119,26 @@ public class PacketTest {
                 throw new AssertionError("Roundabout name: " + name);
 
             byte[] frame = Packet.encode(step);
-            byte[] steady = Packet.encode(step, false);
             checkChecksum(frame, name);
-            checkChecksum(steady, name);
             String label = new String(frame, 15, frame[14], StandardCharsets.US_ASCII);
             String expectedLabel = "Test " + name.replace("Roundabout ", "Round ");
-            boolean expectedBlink = step.symbol != 86;
-            int expectedSymbol = expectedBlink ? step.symbol + 32 : step.symbol;
-            if (Packet.blinks(step) != expectedBlink || frame[1] != expectedSymbol || steady[1] != step.symbol ||
+            if (frame[1] != step.symbol ||
                 frame[7] != (step.angle << 4) || frame[4] != 99 || !label.equals(expectedLabel))
                 throw new AssertionError("Encoded simulator glyph: " + name);
-            Step boundary = Simulator.sample(i, 100);
-            if (Packet.blinks(boundary) || Packet.encode(boundary)[1] != step.symbol)
-                throw new AssertionError("100m boundary: " + name);
+            for (int meters = 1; meters <= 100; meters++) {
+                if (Packet.encode(Simulator.sample(i, meters))[1] != step.symbol)
+                    throw new AssertionError("Arrow changed at " + meters + "m: " + name);
+            }
         }
         if (!expected.isEmpty()) throw new AssertionError("Missing simulator glyphs: " + expected);
 
         for (int symbol : new int[]{0, 66, 72, 77, 83, 84, 87, 89, 91, 105}) {
             Step unknown = new Step(symbol, 50, "");
-            if (Packet.blinks(unknown) || Packet.encode(unknown)[1] != symbol)
-                throw new AssertionError("Unexpected blink: " + symbol);
+            if (Packet.encode(unknown)[1] != symbol)
+                throw new AssertionError("Unexpected symbol: " + symbol);
         }
         Step heading = new Step(71, 0, "Head north");
-        if (Packet.blinks(heading) || Packet.encode(heading)[1] != 71 ||
-            Packet.blinks(new Step(73, -1, "")) || !Packet.blinks(new Step(73, 1, "")))
+        if (Packet.encode(heading)[1] != 71 || Packet.encode(new Step(73, -1, ""))[1] != 73)
             throw new AssertionError("Near-zero distance");
     }
 

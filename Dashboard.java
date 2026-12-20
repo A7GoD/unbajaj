@@ -19,7 +19,7 @@ public final class Dashboard extends Activity {
     private SharedPreferences prefs;
     private BluetoothAdapter adapter;
     private LinearLayout column;
-    private TextView bike, status, maps, sent, autoStatus, simulatorStatus, simulatorStep;
+    private TextView bike, status, maps, sent, diagnostics, simulatorStatus, simulatorStep, simulatorDetails, autoStatus;
     private Button connect, change, access, autoConnect, chooseTurn, playTurn, playAll, stopSimulation;
     private int turnIndex;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -101,11 +101,13 @@ public final class Dashboard extends Activity {
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         heading("CLUSTER", 28);
         sent = text("", 17, SOFT, 8);
+        diagnostics = text("", 12, SOFT, 2);
 
         heading("PARKED NAVIGATION SIMULATOR", 28);
         simulatorStatus = text("", 15, SOFT, 8);
         simulatorStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         simulatorStep = text("", 16, 0xfff0faf7, 6);
+        simulatorDetails = text("", 12, SOFT, 2);
         chooseTurn = button("Choose turn", false, 12, v -> pickTurn());
         playTurn = button("Play selected turn", true, 8, v -> confirmSimulation(false));
         stopSimulation = button("Stop simulation", true, 8, v -> {
@@ -116,22 +118,6 @@ public final class Dashboard extends Activity {
         playAll = button("Play all turns", false, 8, v -> confirmSimulation(true));
 
         heading("SETTINGS", 28);
-        Switch blink = new Switch(this);
-        blink.setText("Blink navigation arrows");
-        blink.setTextSize(16);
-        blink.setTextColor(0xfff0faf7);
-        blink.setMinHeight(dp(48));
-        blink.setSwitchPadding(dp(12));
-        blink.setThumbTintList(new ColorStateList(
-            new int[][]{{android.R.attr.state_checked}, {}}, new int[]{MINT, SOFT}));
-        blink.setTrackTintList(ColorStateList.valueOf(0xff658580));
-        blink.setChecked(prefs.getBoolean("blink", true));
-        blink.setOnCheckedChangeListener((control, checked) -> {
-            prefs.edit().putBoolean("blink", checked).apply();
-            renderSimulator(Link.current);
-        });
-        add(blink, 6);
-        text("Under 100 m, this controls blinking on the console navigation arrow only. Physical indicators are unaffected.", 14, SOFT, 2);
         autoConnect = button("", false, 14, v -> {
             if (!prefs.contains("address")) return;
             if (Presence.enabled(this)) Presence.disable(this);
@@ -189,11 +175,10 @@ public final class Dashboard extends Activity {
             "Preview only · Waiting for the bike connection";
         updateText(simulatorStatus, state);
         Step step = playing ? current : Simulator.sample(turnIndex, 50);
-        boolean blinking = prefs.getBoolean("blink", true) && Packet.blinks(step);
         String distance = String.format(Locale.getDefault(), "%d m", step.meters);
         String prefix = playing ? "" : "Preview: ";
-        updateText(simulatorStep, prefix + step.label + " · " + distance +
-            (blinking ? " · Arrow blinking" : " · Arrow steady"));
+        updateText(simulatorStep, prefix + step.label + " · " + distance);
+        updateText(simulatorDetails, playing ? "TEST · ETA 5:42 PM · 6.45 km remaining" : "");
         chooseTurn.setEnabled(!playing);
         playTurn.setVisibility(playing ? View.GONE : View.VISIBLE);
         playTurn.setEnabled(ready);
@@ -227,6 +212,9 @@ public final class Dashboard extends Activity {
                 .isNotificationListenerAccessGranted(new ComponentName(Dashboard.this, Directions.class));
             access.setVisibility(allowed ? View.GONE : View.VISIBLE);
             updateText(sent, Link.delivery);
+            String diagnostic = Link.diagnostics;
+            diagnostics.setVisibility(diagnostic == null || diagnostic.isEmpty() ? View.GONE : View.VISIBLE);
+            updateText(diagnostics, diagnostic == null ? "" : diagnostic);
             renderSimulator(link);
             renderAutoConnect(saved);
             main.postDelayed(this, 600);
