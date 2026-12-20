@@ -175,10 +175,11 @@ public final class Dashboard extends Activity {
             "Preview only · Waiting for the bike connection";
         updateText(simulatorStatus, state);
         Step step = playing ? current : Simulator.sample(turnIndex, 50);
-        String distance = String.format(Locale.getDefault(), "%d m", step.meters);
         String prefix = playing ? "" : "Preview: ";
-        updateText(simulatorStep, prefix + step.label + " · " + distance);
-        updateText(simulatorDetails, playing ? "TEST · ETA 5:42 PM · 6.45 km remaining" : "");
+        boolean arrival = step.symbol == 72;
+        updateText(simulatorStep, prefix + step.label +
+            (arrival ? "" : " · " + String.format(Locale.getDefault(), "%d m", step.meters)));
+        updateText(simulatorDetails, playing && !arrival ? "TEST · ETA 5:42 PM · 6.45 km remaining" : "");
         chooseTurn.setEnabled(!playing);
         playTurn.setVisibility(playing ? View.GONE : View.VISIBLE);
         playTurn.setEnabled(ready);

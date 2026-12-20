@@ -35,11 +35,15 @@ public final class Directions extends NotificationListenerService {
         + "|(?:distance to (?:the )?destination|remaining distance)\\s*:?\\s*" + DISTANCE + ").*");
     private static final Pattern HEADING = Pattern.compile(
         "(?i)^head (?:north|south|east|west|(?:north|south)[ -]?(?:east|west))\\b.*");
+    private static final Pattern CANCELED = Pattern.compile(
+        "(?i)^(?:navigation (?:was |has been )?(?:cancelled|canceled|ended|stopped)|" +
+        "(?:cancelled|canceled|ended|stopped) navigation)\\b.*");
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicLong generation = new AtomicLong();
     private final LinkedHashSet<String> navigation = new LinkedHashSet<>();
     private final Guidance guidance = new Guidance();
+    private final Arrival arrival = new Arrival();
     private Arrows arrows;
     private Step lastStep;
     private int totalMeters = -1;
@@ -80,7 +84,12 @@ public final class Directions extends NotificationListenerService {
         lastStep = null;
         gapUntil = 0;
         guidance.reset();
+        arrival.reset();
         totalMeters = -1;
+        resetTrip();
+    }
+
+    private void resetTrip() {
         etaUntil = remainingUntil = 0;
         main.removeCallbacks(expireTrip);
         trip = Trip.EMPTY;
@@ -88,7 +97,7 @@ public final class Directions extends NotificationListenerService {
 
     private void beginGap() {
         main.removeCallbacks(expireEstimate);
-        if (step != null) {
+        if (step != null && arrival.step() == null) {
             gapUntil = SystemClock.elapsedRealtime() + GAP_MS;
             step = null;
         }
@@ -131,11 +140,14 @@ public final class Directions extends NotificationListenerService {
         generation.incrementAndGet();
         main.removeCallbacks(recheck);
         beginGap();
-        updateTrip(Trip.EMPTY, SystemClock.elapsedRealtime());
-        publish("Maps active · Waiting for an update");
+        long now = SystemClock.elapsedRealtime();
+        if (arrival.step() == null) {
+            updateTrip(Trip.EMPTY, now);
+            publish("Maps active · Waiting for an update");
+        }
         logStatus("Navigation notification temporarily missing");
         if (latest == null) {
-            main.postDelayed(finishRemoval, REMOVAL_MS);
+            main.postDelayed(finishRemoval, Math.max(REMOVAL_MS, arrival.holdRemainingMs(now)));
         } else {
             // Keep blocking tests while this key is active, without replaying its superseded turn.
             key = latest;
@@ -223,6 +235,13 @@ public final class Directions extends NotificationListenerService {
         try { copied = notification.extras == null ? new Bundle() : new Bundle(notification.extras); }
         catch (RuntimeException e) { copied = null; }
         extras = copied;
+        // Maps' short-lived final notification can disappear before bitmap matching finishes.
+        try {
+            if ("Arriving".equalsIgnoreCase(get(extras, Notification.EXTRA_TITLE).trim())) {
+                apply(new Reading(extras), null, "");
+                return;
+            }
+        } catch (RuntimeException ignored) { /* Fall back to the guarded worker. */ }
         enqueue(() -> {
             if (generation.get() != ticket) return;
             Reading payload;
@@ -256,7 +275,12 @@ public final class Directions extends NotificationListenerService {
 
     private void apply(Reading reading, Step parsed, String icon) {
         String routeStatus = reading.routeStatus();
-        if (!routeStatus.isEmpty()) {
+        if ("Navigation ended".equals(routeStatus)) {
+            clear("Waiting for Google Maps");
+            logStatus(routeStatus);
+            return;
+        }
+        if ("Rerouting".equals(routeStatus)) {
             resetRoute();
             publish("Maps active · " + routeStatus);
             logStatus(routeStatus);
@@ -266,9 +290,25 @@ public final class Directions extends NotificationListenerService {
         if (reading.max >= 0 && totalMeters >= 0 && reading.max != totalMeters) resetRoute();
         if (reading.max >= 0) totalMeters = reading.max;
         Trip metadata = Trip.parse(reading.sub, reading.info, reading.summary, -1, -1, false);
-        Trip body = Trip.parse("", "", reading.routeText, reading.progress, reading.max, reading.max >= 0);
+        Trip body = Trip.parse("", "", reading.routeText, -1, -1, false);
+        Trip progress = Trip.parse("", "", "", reading.progress, reading.max, reading.max >= 0);
+        // A fresh route distance above the threshold takes precedence over an arrival signal.
+        int freshRemaining = Math.max(Math.max(metadata.remainingMeters, body.remainingMeters),
+            progress.remainingMeters);
+        Step reached = arrival.update(freshRemaining, "Arrived".equals(routeStatus), now);
+        if (reached != null) {
+            step = reached;
+            lastStep = null;
+            gapUntil = 0;
+            guidance.reset();
+            resetTrip();
+            publish("Destination reached");
+            logStatus("Destination reached");
+            return;
+        }
+        int bodyRemaining = body.remainingMeters >= 0 ? body.remainingMeters : progress.remainingMeters;
         updateTrip(new Trip(metadata.etaMinutes >= 0 ? metadata.etaMinutes : body.etaMinutes,
-            metadata.remainingMeters >= 0 ? metadata.remainingMeters : body.remainingMeters), now);
+            metadata.remainingMeters >= 0 ? metadata.remainingMeters : bodyRemaining), now);
 
         Step next = guidance.update(parsed, reading.title, reading.text, reading.big,
             reading.chip, reading.primary, reading.secondary, icon, reading.progress, reading.max, now);
@@ -380,7 +420,9 @@ public final class Directions extends NotificationListenerService {
 
         String routeStatus() {
             String[] fields = instructions();
+            for (String field : fields) if (CANCELED.matcher(field).matches()) return "Navigation ended";
             if (Step.routeChanged(fields)) return "Rerouting";
+            if ("Arriving".equalsIgnoreCase(title)) return "Arrived";
             for (String field : fields) {
                 String status = field.toLowerCase(Locale.ROOT);
                 if (status.matches("^(re[- ]?routing|recalculating|finding (a |an )?new route)\\b.*")) return "Rerouting";

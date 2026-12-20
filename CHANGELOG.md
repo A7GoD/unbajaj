@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.1 — Destination reached
+
+- Send the cluster's arrival command once when Maps confirms arrival or reports 80 m or less remaining on the route. A short pause before NAV OFF gives the cluster time to play its animation.
+- Added **Destination reached** to the parked simulator, both as a standalone scenario and at the end of the full sequence.
+
 ## 2.3.0 — Bluetooth stability, ETA and ETD
 
 ### Bluetooth

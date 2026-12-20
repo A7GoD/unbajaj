@@ -2,7 +2,7 @@
 
 [Download the Android APK](https://github.com/A7GoD/unbajaj/releases/latest/download/unbajaj-v2.apk)
 
-Version 2.3.0 · [Changelog](CHANGELOG.md)
+Version 2.3.1 · [Changelog](CHANGELOG.md)
 
 A standalone Android companion for forwarding Google Maps directions to a
 Pulsar N250 instrument cluster over Bluetooth LE. No Bajaj account, registration,
@@ -14,7 +14,8 @@ or internet permission. Google Maps handles routing on the phone.
 2. Turn on the ignition. Tap **Find bike**, allow Nearby devices, select your
    cluster and accept Android's pairing prompt if shown.
 3. While parked, use the navigation simulator (choose one scenario or run all).
-   Its distance counts down 200 → 100 → 50 metres. It stops if you exit the
+   Turn distances count down 200 → 100 → 50 metres. Choose **Destination
+   reached** to test the cluster's arrival animation. Playback stops if you exit the
    simulator or start live Maps navigation.
 4. Grant **Unbajaj v2** notification access and start a route in Google Maps.
    Unbajaj sends ETA (arrival time) and ETD (remaining route distance) when
@@ -26,6 +27,14 @@ or internet permission. Google Maps handles routing on the phone.
    that same maneuver and route progress; they are estimates, not live telemetry.
    The app remembers the selected bike and retries lost connections until you
    tap **Disconnect**.
+
+## Arrival
+
+Unbajaj sends the cluster's **Destination reached** command once when Maps
+reports 80 metres or less to the final destination, or confirms arrival.
+The threshold applies to the whole remaining route, not the next turn.
+Cancelling navigation by itself does not trigger the command. If Maps ends
+without reporting either signal, Unbajaj cannot confirm arrival.
 
 ## Automatic bike connection
 
@@ -95,7 +104,7 @@ nonstandard locations.
 python build.py
 ```
 
-The script runs packet, parser, and guidance tests, builds `unbajaj-debug.apk`, then checks
+The script runs packet, parser, guidance and arrival tests, builds `unbajaj-debug.apk`, then checks
 its signature and alignment. It creates a local signing key in `.local/`.
 Local builds cannot update the published APK because their signatures differ.
 For release builds, `UNBAJAJ_SIGNING_DIR` points to a directory containing

@@ -31,9 +31,26 @@ public class PacketTest {
 
         testTripParsing();
         testHeartbeat();
+        testArrival();
         testTripEncoding(closer);
         testGlyphs();
         testSimulator();
+    }
+
+    private static void testArrival() {
+        Step arrival = Packet.arrival();
+        if (arrival == Packet.arrival() || arrival.symbol != 72 || arrival.meters != 0 ||
+            !arrival.label.equals("Destination reached")) throw new AssertionError("Arrival factory");
+        byte[] expected = new byte[48];
+        expected[0] = 17;
+        expected[1] = 72;
+        expected[12] = 5;
+        expected[14] = 19;
+        byte[] label = "Destination reached".getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(label, 0, expected, 15, label.length);
+        for (int i = 0; i < 47; i++) expected[47] += expected[i];
+        if (!Arrays.equals(expected, Packet.encode(arrival, new Trip(123, 456))))
+            throw new AssertionError("Arrival packet");
     }
 
     private static void testHeartbeat() {
@@ -109,7 +126,7 @@ public class PacketTest {
         }
         String[] cw = {"generic", "sharp left", "left", "slight left", "straight",
                        "slight right", "right", "sharp right"};
-        for (int i = 0; i < Simulator.NAMES.length; i++) {
+        for (int i = 0; i < Simulator.ARRIVAL; i++) {
             Step step = Simulator.sample(i, 99);
             String name = Simulator.NAMES[i];
             if (!expected.remove(step.symbol * 8 + step.angle))
@@ -167,15 +184,25 @@ public class PacketTest {
         if (simulator.current(now + 1000) != null) throw new AssertionError("Manual stop");
 
         simulator.start(5, true, now);
-        for (int i = 0; i < Simulator.NAMES.length; i++) {
+        for (int i = 0; i < Simulator.ARRIVAL; i++) {
             long turnStart = now + i * 6000L;
             checkCurrent(simulator, turnStart, i, 200);
             checkCurrent(simulator, turnStart + 2000, i, 100);
             checkCurrent(simulator, turnStart + 4000, i, 50);
         }
-        long finished = now + Simulator.NAMES.length * 6000L;
-        if (simulator.current(finished) != null || simulator.current(finished + 6000) != null)
+        long finished = now + Simulator.ARRIVAL * 6000L;
+        Step arrival = simulator.current(finished);
+        if (arrival == null || arrival.symbol != 72 || arrival.meters != 0 ||
+            !arrival.label.equals("Destination reached") ||
+            simulator.current(finished + 1999) != arrival ||
+            simulator.current(finished + 4000) != arrival ||
+            simulator.current(finished + 6000) != null || simulator.current(finished + 12000) != null)
             throw new AssertionError("Sweep did not expire");
+        simulator.start(Simulator.ARRIVAL, false, finished + 20000);
+        Step single = simulator.current(finished + 20000);
+        if (single == null || single.symbol != 72 || single == arrival ||
+            simulator.current(finished + 25999) != single || simulator.current(finished + 26000) != null)
+            throw new AssertionError("Standalone arrival");
     }
 
     private static void checkCurrent(Simulator simulator, long now, int index, int meters) {

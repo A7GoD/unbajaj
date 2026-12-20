@@ -35,9 +35,11 @@ final class Simulator {
         new Step(78, 0, "Roundabout CCW left", 6),
         new Step(78, 0, "Roundabout CCW sharp left", 7),
     };
-    static final String[] NAMES = new String[GLYPHS.length];
+    static final int ARRIVAL = GLYPHS.length;
+    static final String[] NAMES = new String[ARRIVAL + 1];
     static {
         for (int i = 0; i < GLYPHS.length; i++) NAMES[i] = GLYPHS[i].label;
+        NAMES[ARRIVAL] = Packet.arrival().label;
     }
 
     private static final int[] DISTANCES = {200, 100, 50};
@@ -46,8 +48,10 @@ final class Simulator {
     private int first;
     private int count;
     private long startedAt;
+    private Step arrival;
 
     static Step sample(int index, int meters) {
+        if (index == ARRIVAL) return Packet.arrival();
         Step glyph = GLYPHS[index];
         // Keep the full direction within the packet's 31-character label limit.
         String label = "Test " + glyph.label.replace("Roundabout ", "Round ");
@@ -55,10 +59,11 @@ final class Simulator {
     }
 
     void start(int index, boolean all, long nowMs) {
-        if (!all && (index < 0 || index >= GLYPHS.length))
+        if (!all && (index < 0 || index >= NAMES.length))
             throw new IndexOutOfBoundsException("Simulator glyph: " + index);
         first = all ? 0 : index;
-        count = all ? GLYPHS.length : 1;
+        count = all ? NAMES.length : 1;
+        arrival = all || index == ARRIVAL ? Packet.arrival() : null;
         startedAt = nowMs;
     }
 
@@ -74,6 +79,7 @@ final class Simulator {
             stop();
             return null;
         }
+        if (first + offset == ARRIVAL) return arrival;
         return sample(first + (int)offset, DISTANCES[(int)(phase % DISTANCES.length)]);
     }
 }

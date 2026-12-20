@@ -19,12 +19,14 @@ public final class Link extends Service {
     private static final int HEARTBEAT_MTU = 58; // 55-byte GENERAL frame plus ATT header
     private static final int MAX_HEARTBEAT_BUSY = 3;
     private static final long ABSENT_GRACE_MS = 12000;
+    private static final long ARRIVAL_HOLD_MS = 5000;
     private static final int MAX_WRITE_RETRIES = 3;
     private static final int LOG_BYTES = 24 * 1024;
     static Link current;
     static String state = "Not connected";
     static String delivery = "No turns sent";
     static String diagnostics = "";
+    private static Step deliveredArrival; // Keep the event identity across reconnects.
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Simulator simulator = new Simulator();
     private BluetoothAdapter adapter;
@@ -37,6 +39,8 @@ public final class Link extends Service {
     private boolean simulationStarted, stopSimulation, pendingActive, pendingSimulation, missingStep;
     private int startId, writeType, writeFailures, writeRetries, reconnectRetries, drops;
     private String pendingLabel, pendingEvent;
+    private Step pendingArrival;
+    private long arrivalHoldUntil;
     private long connectedAt, gattReadyAt, heartbeatAt, lastHeartbeatLogAt;
     private int heartbeatWriteType, sequence, heartbeatSent, heartbeatBusy;
     private boolean pendingHeartbeat, turnDeferredByHeartbeat, heartbeatTimedOut;
@@ -149,6 +153,7 @@ public final class Link extends Service {
     void finishRide() {
         Presence.pause(this);
         cancelSimulation();
+        arrivalHoldUntil = 0;
         if (!stopping) {
             long time = now();
             stopAt = time + 3000;
@@ -176,6 +181,8 @@ public final class Link extends Service {
         turns = general = null;
         connected = missingStep = false;
         pending = started = false;
+        pendingArrival = null;
+        arrivalHoldUntil = 0;
         pendingHeartbeat = turnDeferredByHeartbeat = false;
         sequence = heartbeatSent = heartbeatBusy = 0;
         writeFailures = 0;
@@ -354,7 +361,17 @@ public final class Link extends Service {
             record(bridging ? "Maps step gap · Skipping writes" :
                 Directions.step != null ? "Maps step gap · Guidance resumed" : "Maps step gap ended");
         }
-        boolean turnReady = !bridging && time >= writeRetryAt && (started || target != null);
+        if (stopSimulation || (simulationStarted && Directions.active()) ||
+                (target != null && target != deliveredArrival)) arrivalHoldUntil = 0;
+        // A source can clear its arrival before the cluster finishes animating.
+        boolean holdingArrival = !stopping && target == null && time < arrivalHoldUntil;
+
+        // End the old cluster session before changing between test and Maps turns.
+        Step send = target;
+        if (started && (stopSimulation || simulationStarted != simulating)) send = null;
+        boolean alreadyDelivered = send != null && send == deliveredArrival;
+        boolean turnReady = !bridging && !holdingArrival && !alreadyDelivered &&
+            time >= writeRetryAt && (started || send != null);
         if (pending) {
             if (pendingHeartbeat && turnReady) turnDeferredByHeartbeat = true;
             return;
@@ -366,12 +383,10 @@ public final class Link extends Service {
         }
         if (!turnReady) return;
 
-        // End the old cluster session before changing between test and Maps turns.
-        Step send = target;
         if (!started && simulating) send = Packet.START;
-        else if (started && (stopSimulation || simulationStarted != simulating)) send = null;
+        boolean arrival = send != null && send.symbol == 72;
         String label = send == null ? "Stop" : send == Packet.START ? "Start" :
-            simulating ? "Test turn" : "Maps turn";
+            arrival ? "Destination reached" : simulating ? "Test turn" : "Maps turn";
         int status = client.writeCharacteristic(turns,
             Packet.encode(send, simulating ? new Trip(17 * 60 + 42, 6450) : Directions.trip), writeType);
         if (status == BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION) {
@@ -390,6 +405,7 @@ public final class Link extends Service {
         pending = true;
         writeDeadline = now() + 5000;
         pendingLabel = label;
+        pendingArrival = arrival ? send : null;
         pendingActive = send != null;
         pendingSimulation = pendingActive && simulating;
         pendingEvent = null;
@@ -587,6 +603,8 @@ public final class Link extends Service {
             }
             if (c != turns) return;
             pending = false;
+            Step arrival = pendingArrival;
+            pendingArrival = null;
             if (now() >= heartbeatAt) scheduleHeartbeat();
             if (status == BluetoothGatt.GATT_CONNECTION_CONGESTED) {
                 retryWrite("Write congested (" + status + ")");
@@ -604,6 +622,11 @@ public final class Link extends Service {
             }
             delivery = pendingLabel + (writeType == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT ?
                 " · Bluetooth acknowledged" : " · Sent without response");
+            if (arrival != null) {
+                deliveredArrival = arrival;
+                if (!stopping && !stopSimulation) arrivalHoldUntil = now() + ARRIVAL_HOLD_MS;
+                record(delivery);
+            }
             if (stopping && !started) endRide("Disconnected");
         }
     };

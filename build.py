@@ -29,10 +29,11 @@ with tempfile.TemporaryDirectory() as path:
     tmp = Path(path)
     classes = tmp/'classes'
     run(jdk/'javac.exe', '--release', '8', '-Xlint:-options', '-encoding', 'UTF-8', '-classpath',
-        android, '-d', classes, 'Step.java', 'Trip.java', 'Guidance.java', 'Packet.java', 'Dashboard.java', 'Directions.java', 'Link.java',
+        android, '-d', classes, 'Step.java', 'Trip.java', 'Guidance.java', 'Arrival.java', 'Packet.java', 'Dashboard.java', 'Directions.java', 'Link.java',
         'Arrows.java', 'Svg.java', 'Presence.java', 'Simulator.java')
-    run(jdk/'javac.exe', '-encoding', 'UTF-8', '-cp', classes, '-d', tmp, 'PacketTest.java', 'StepTest.java', 'GuidanceTest.java')
-    for test in ['PacketTest', 'StepTest', 'GuidanceTest']:
+    tests = ['PacketTest', 'StepTest', 'GuidanceTest', 'ArrivalTest']
+    run(jdk/'javac.exe', '-encoding', 'UTF-8', '-cp', classes, '-d', tmp, *[test+'.java' for test in tests])
+    for test in tests:
         run(java, '-cp', f'{classes};{tmp}', 'unbajaj.' + test)
     run(java, '-cp', bt/'lib/d8.jar', 'com.android.tools.r8.D8', '--min-api', '33', '--lib', android,
         '--output', tmp, *classes.rglob('*.class'))
@@ -45,4 +46,4 @@ with tempfile.TemporaryDirectory() as path:
         '--v4-signing-enabled', 'false', '--out', apk, tmp/'aligned.apk')
     run(*sign, 'verify', apk)
     run(bt/'zipalign.exe', '-c', '4', apk)
-    print('Packet, parser, and guidance tests passed. Verified', apk, Path(apk).stat().st_size, 'bytes')
+    print('Packet, parser, guidance and arrival tests passed. Verified', apk, Path(apk).stat().st_size, 'bytes')

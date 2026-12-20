@@ -5,6 +5,10 @@ import java.nio.charset.StandardCharsets;
 final class Packet {
     static final Step START = new Step(71, 0, "");
 
+    static Step arrival() {
+        return new Step(72, 0, "Destination reached");
+    }
+
     static byte[] encode(Step step) {
         return encode(step, Trip.EMPTY);
     }
@@ -17,7 +21,7 @@ final class Packet {
         writeDistance(frame, 2, m);
         frame[7] = (byte)((step == null ? 0 : (step.angle & 15)) << 4);
         frame[12] = 5; // GPS active, with metres as the default destination unit
-        if (step != null && step != START && trip != null) {
+        if (step != null && step != START && step.symbol != 72 && trip != null) {
             if (trip.etaMinutes >= 0) {
                 int hour = trip.etaMinutes / 60;
                 if (hour >= 12) frame[0] |= (byte)0x80;
