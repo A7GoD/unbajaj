@@ -2,11 +2,12 @@
 
 [Download the Android APK](https://github.com/A7GoD/unbajaj/releases/latest/download/unbajaj-v2.apk)
 
-Version 2.3.1 · [Changelog](CHANGELOG.md)
+Version 2.4.0 · [Changelog](CHANGELOG.md)
 
 A standalone Android companion for forwarding Google Maps directions to a
-Pulsar N250 instrument cluster over Bluetooth LE. No Bajaj account, registration,
-or internet permission. Google Maps handles routing on the phone.
+Pulsar N250 instrument cluster over Bluetooth LE. No Bajaj account or registration.
+Google Maps handles routing on the phone. Unbajaj uses the internet only for
+app updates.
 
 ## First ride
 
@@ -27,6 +28,41 @@ or internet permission. Google Maps handles routing on the phone.
    that same maneuver and route progress; they are estimates, not live telemetry.
    The app remembers the selected bike and retries lost connections until you
    tap **Disconnect**.
+
+## App updates
+
+When you open the dashboard, Unbajaj checks GitHub Releases at most once
+every 24 hours. It skips the check offline and does not schedule background
+wakeups. The request sends no bike, route, notification or diagnostic data.
+Allow notifications to see update alerts. Open **Settings → Updates** to
+disable automatic checks or check manually.
+
+Tap **Download** to fetch an update. Unbajaj verifies the APK's SHA-256,
+package name, version and signing certificate. Disconnect the bike before
+installing. Android may ask you to allow installs from Unbajaj; you still
+confirm each update in the system installer. If your current version predates
+2.4.0, install the first update from GitHub manually.
+
+## Home screen and automation
+
+Pair the bike in Unbajaj first. Long-press an empty area on the home screen,
+choose **Widgets → Unbajaj v2 → Bike connection**, then resize the widget
+between 1×1 and 2×1. Tap **Cancel** to stop a connection attempt.
+
+Long-press the Unbajaj app icon for **Connect** and **Disconnect**. On
+supported launchers, drag either shortcut onto the home screen. Repeating
+an action keeps the requested state. Disconnect uses the same auto-connect
+pause as the dashboard.
+
+- **Samsung Modes and Routines:** In a routine's **Then** section, choose
+  **Apps → Open an app or do an app action**. Look for Unbajaj's **Connect**
+  or **Disconnect** action. Availability depends on the One UI version and
+  launcher; opening the main app alone does not run a shortcut.
+- **Tasker / MacroDroid:** Use **Send Intent** with target **Activity**,
+  package `app.unbajaj.v2`, and class `unbajaj.QuickAction`. Set **Action**
+  to `app.unbajaj.v2.action.CONNECT` or `app.unbajaj.v2.action.DISCONNECT`.
+  Leave data and extras blank. The actions use only the bike saved in Unbajaj.
+  Android may restrict launching activities in the background or while locked.
 
 ## Arrival
 
@@ -79,7 +115,7 @@ Version 2.3 locally reads installed Google Maps SVG resources through a narrow
 package-visibility query and compares their bitmap alpha masks. Bitmap matching
 itself requires no additional permissions. Version 2.3 declares Android
 companion presence and foreground service permissions for automatic connection.
-It bundles no Maps assets and uses no internet. Shared or ambiguous icons have
+It bundles no Maps assets. Shared or ambiguous icons have
 limited coverage; English guidance is preferred to disambiguate forks and
 ramps. This is not full maneuver coverage.
 

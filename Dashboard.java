@@ -15,10 +15,10 @@ import java.util.*;
 import static android.Manifest.permission.*;
 
 public final class Dashboard extends Activity {
-    private static final int MINT = 0xffa5f5cd, INK = 0xff0c1919, SOFT = 0xffb6c9c6;
+    static final int MINT = 0xffa5f5cd, SOFT = 0xffb6c9c6;
     private SharedPreferences prefs;
     private BluetoothAdapter adapter;
-    private LinearLayout column;
+    private Screen screen;
     private TextView bike, status, maps, sent, diagnostics, simulatorStatus, simulatorStep, simulatorDetails, autoStatus;
     private Button connect, change, access, autoConnect, chooseTurn, playTurn, playAll, stopSimulation;
     private int turnIndex;
@@ -29,64 +29,86 @@ public final class Dashboard extends Activity {
     private ArrayAdapter<String> names;
     private boolean chooseAfterGrant, resumed;
 
-    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    private void add(View view, int top) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(top);
-        column.addView(view, p);
-    }
-    private TextView text(String value, int sp, int color, int gap) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        if (sp <= 13) {
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setLetterSpacing(.11f);
+    static final class Screen {
+        private static final int INK = 0xff0c1919;
+        private final Activity activity;
+        private final LinearLayout column;
+
+        Screen(Activity activity) {
+            this.activity = activity;
+            activity.getWindow().setDecorFitsSystemWindows(false);
+            ScrollView root = new ScrollView(activity);
+            root.setBackgroundColor(INK);
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets pad = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(pad.left, pad.top, pad.right, pad.bottom);
+                return insets;
+            });
+            column = new LinearLayout(activity);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setPadding(dp(24), dp(20), dp(24), dp(28));
+            root.addView(column);
+            activity.setContentView(root);
         }
-        add(t, gap);
-        return t;
+
+        int dp(int n) { return Math.round(n * activity.getResources().getDisplayMetrics().density); }
+
+        void add(View view, int top) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.topMargin = dp(top);
+            column.addView(view, p);
+        }
+
+        TextView text(String value, int sp, int color, int gap) {
+            TextView t = new TextView(activity);
+            t.setText(value);
+            t.setTextSize(sp);
+            t.setTextColor(color);
+            if (sp <= 13) {
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setLetterSpacing(.11f);
+            }
+            add(t, gap);
+            return t;
+        }
+
+        Button button(String name, boolean primary, int gap, View.OnClickListener click) {
+            Button b = new Button(activity);
+            b.setText(name);
+            b.setAllCaps(false);
+            b.setTextSize(16);
+            int[][] states = {{-android.R.attr.state_enabled}, {}};
+            b.setTextColor(new ColorStateList(states, new int[]{0xff829b97, primary ? INK : MINT}));
+            b.setMinHeight(dp(52));
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+            b.setPadding(dp(18), dp(10), dp(18), dp(10));
+            GradientDrawable shape = new GradientDrawable();
+            shape.setCornerRadius(dp(26));
+            shape.setColor(new ColorStateList(states, new int[]{0xff172827, primary ? MINT : 0xff1b3231}));
+            b.setBackground(new android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(primary ? 0x40000000 : 0x36a5f5cd), shape, null));
+            b.setOnClickListener(click);
+            add(b, gap);
+            return b;
+        }
+    }
+
+    private TextView text(String value, int sp, int color, int gap) {
+        return screen.text(value, sp, color, gap);
     }
     private void heading(String title, int gap) {
         text(title, 12, MINT, gap).setAccessibilityHeading(true);
     }
     private Button button(String name, boolean primary, int gap, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(name);
-        b.setAllCaps(false);
-        b.setTextSize(16);
-        int[][] states = {{-android.R.attr.state_enabled}, {}};
-        b.setTextColor(new ColorStateList(states, new int[]{0xff829b97, primary ? INK : MINT}));
-        b.setMinHeight(dp(52));
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setPadding(dp(18), dp(10), dp(18), dp(10));
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(26));
-        shape.setColor(new ColorStateList(states, new int[]{0xff172827, primary ? MINT : 0xff1b3231}));
-        b.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(primary ? 0x40000000 : 0x36a5f5cd), shape, null));
-        b.setOnClickListener(click);
-        add(b, gap);
-        return b;
+        return screen.button(name, primary, gap, click);
     }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        UpdateJob.schedule(this);
         prefs = getSharedPreferences("bike", 0);
         adapter = getSystemService(BluetoothManager.class).getAdapter();
-        getWindow().setDecorFitsSystemWindows(false);
-        ScrollView root = new ScrollView(this);
-        root.setBackgroundColor(INK);
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets pad = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(pad.left, pad.top, pad.right, pad.bottom);
-            return insets;
-        });
-        column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(24), dp(20), dp(24), dp(28));
-        root.addView(column);
-        setContentView(root);
+        screen = new Screen(this);
         text("Unbajaj v2", 20, MINT, 0).setTypeface(Typeface.DEFAULT_BOLD);
         bike = text("", 34, 0xfff0faf7, 22);
         status = text("", 17, SOFT, 6);
@@ -126,6 +148,8 @@ public final class Dashboard extends Activity {
         });
         autoStatus = text("", 14, SOFT, 6);
         autoStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        button("Updates · v" + Release.installed(this), false, 14, v ->
+            startActivity(new Intent(this, Updates.class)));
         text("Use only one bike app at a time. Disconnect Ride Connect and Unbajaj before connecting here.", 14, SOFT, 24);
     }
 
@@ -224,6 +248,7 @@ public final class Dashboard extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        BikeWidget.refresh(this);
         render.run();
     }
     @Override protected void onPause() {
@@ -272,6 +297,7 @@ public final class Dashboard extends Activity {
         String name = device.getName();
         prefs.edit().putString("address", address)
             .putString("name", name == null ? address : name).apply();
+        if (!address.equalsIgnoreCase(previous == null ? "" : previous)) BikeWidget.refresh(this);
         Presence.resume(this);
         startForegroundService(new Intent(this, Link.class));
     }

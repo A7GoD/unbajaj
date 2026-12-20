@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetTop="2dp"
+    android:insetBottom="2dp">
+    <ripple android:color="#330c1919">
+        <item>
+            <shape>
+                <solid android:color="@color/widget_mint" />
+                <corners android:radius="14dp" />
+            </shape>
+        </item>
+    </ripple>
+</inset>

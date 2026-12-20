@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0 — Home screen, automation and app updates
+
+- Added a resizable bike connection widget with compact 1×1 and wider 2×1 layouts.
+- Added separate Connect and Disconnect launcher shortcuts and activity intents for automation. See the [setup instructions](README.md#home-screen-and-automation).
+- Check GitHub Releases on dashboard launch at most once per day. Automatic checks skip offline launches and can be disabled in Settings.
+- Download updates on request, verify the APK and confirm installation through Android. Internet and network state permissions are for updates; bike connection and navigation remain offline.
+
 ## 2.3.1 — Destination reached
 
 - Send the cluster's arrival command once when Maps confirms arrival or reports 80 m or less remaining on the route. A short pause before NAV OFF gives the cluster time to play its animation.

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_ink">#0c1919</color>
+    <color name="widget_mint">#a5f5cd</color>
+    <color name="widget_soft">#b6c9c6</color>
+
+    <string name="widget_name">Bike connection</string>
+    <string name="widget_description">Connect to or disconnect from your bike.</string>
+    <string name="widget_no_bike">No bike yet</string>
+    <string name="widget_offline">Offline</string>
+    <string name="widget_connecting">Connecting</string>
+    <string name="widget_connected">Connected</string>
+    <string name="widget_stopping">Ending ride</string>
+    <string name="widget_setup">Set up</string>
+    <string name="widget_connect">Connect</string>
+    <string name="widget_cancel">Cancel</string>
+    <string name="widget_disconnect">Disconnect</string>
+    <string name="widget_end_ride">End ride</string>
+    <string name="widget_open">Open</string>
+    <string name="widget_dashboard">Dashboard</string>
+    <string name="widget_open_dashboard">Open bike dashboard</string>
+    <string name="widget_accessibility">%1$s. %2$s</string>
+</resources>

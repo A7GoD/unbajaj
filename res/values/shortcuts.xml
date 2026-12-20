@@ -1,0 +1,4 @@
+<resources>
+    <string name="shortcut_connect">Connect</string>
+    <string name="shortcut_disconnect">Disconnect</string>
+</resources>

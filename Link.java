@@ -49,6 +49,7 @@ public final class Link extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
     private static long now() { return SystemClock.elapsedRealtime(); }
     boolean ready() { return turns != null && !stopping; }
+    boolean isStopping() { return stopping; }
     boolean testing() { return simulation() != null; }
     Step simulation() { return ready() && !Directions.active() ? simulator.current(now()) : null; }
     void simulate(int index, boolean all) {
@@ -87,7 +88,7 @@ public final class Link extends Service {
                     automatic = false;
                     if (stopping) {
                         stopping = false;
-                        state = "Connected · Navigation ready";
+                        setState("Connected · Navigation ready");
                         scheduleHeartbeat();
                     }
                 }
@@ -128,7 +129,7 @@ public final class Link extends Service {
         noteReason(auto ? "Auto-connect requested" : "Connection requested");
         record("Session started");
         delivery = "No turns sent";
-        state = "Connecting…";
+        setState("Connecting…");
         main.post(tick);
         return restartMode();
     }
@@ -160,11 +161,11 @@ public final class Link extends Service {
             writeRetryAt = Math.min(writeRetryAt, time + TICK_MS);
             noteReason("Manual disconnect");
             record("Manual disconnect requested");
+            stopping = true;
         }
-        stopping = true;
         main.removeCallbacks(heartbeat);
         if (!started && (!pending || pendingHeartbeat)) endRide("Disconnected");
-        else state = "Disconnecting…";
+        else setState("Disconnecting…");
     }
 
     void bikeGone() {
@@ -204,7 +205,7 @@ public final class Link extends Service {
         if (Presence.enabled(this) && !Presence.nearby(this) && absentUntil == 0)
             absentUntil = now() + ABSENT_GRACE_MS;
         delivery = "No turns sent";
-        state = reason + " · Retrying";
+        setState(reason + " · Retrying");
         retryAt = now() + 5000;
     }
 
@@ -264,11 +265,19 @@ public final class Link extends Service {
         if (current == this && !"Disconnected".equals(reason)) record("Session ended · " + reason);
         close();
         if (current == null || current == this) {
+            boolean wasCurrent = current == this;
             current = null;
-            state = reason;
+            setState(reason);
+            if (wasCurrent) BikeWidget.refresh(this);
             if (!"Disconnected".equals(reason)) noteReason(reason);
         }
         stopSelfResult(startId);
+    }
+
+    private void setState(String value) {
+        if (value.equals(state)) return;
+        state = value;
+        if (current == this) BikeWidget.refresh(this);
     }
 
     @Override public void onDestroy() {
@@ -276,7 +285,8 @@ public final class Link extends Service {
         close();
         if (current == this) {
             current = null;
-            state = "Disconnected";
+            setState("Disconnected");
+            BikeWidget.refresh(this);
         }
         if (foreground) stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
@@ -315,19 +325,19 @@ public final class Link extends Service {
         if (client == null) {
             if (time < retryAt || stopping) return;
             if (!adapter.isEnabled()) {
-                state = "Turn on Bluetooth";
+                setState("Turn on Bluetooth");
                 return;
             }
             int bond = bike.getBondState();
             if (bond == BluetoothDevice.BOND_BONDING) {
-                state = "Confirm pairing on your phone";
+                setState("Confirm pairing on your phone");
                 return;
             }
             if (bond != BluetoothDevice.BOND_BONDED) {
                 endRide("Pair the bike and reconnect");
                 return;
             }
-            state = "Connecting…";
+            setState("Connecting…");
             if (!heartbeatTimedOut) setHeartbeatStatus("Waiting for GATT");
             deadline = time + 25000;
             record("Connecting GATT");
@@ -525,7 +535,7 @@ public final class Link extends Service {
             } else if (next == BluetoothProfile.STATE_CONNECTED && !connected) {
                 connected = true;
                 connectedAt = now();
-                state = "Checking cluster…";
+                setState("Checking cluster…");
                 if (Build.VERSION.SDK_INT >= 35) {
                     // Let Android 15+ settle the connection parameters before service discovery.
                     boolean accepted = false;
@@ -575,7 +585,7 @@ public final class Link extends Service {
                 }
                 absentUntil = 0;
                 gattReadyAt = now();
-                state = "Connected · Navigation ready";
+                setState("Connected · Navigation ready");
                 record("Navigation channel ready · write type " + writeType);
                 if (heartbeatTimedOut) {
                     disableHeartbeat("Previous write timed out");

@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="connect" android:enabled="true"
+        android:icon="@drawable/shortcut_connect"
+        android:shortcutShortLabel="@string/shortcut_connect">
+        <intent android:action="app.unbajaj.v2.action.CONNECT"
+            android:targetPackage="app.unbajaj.v2" android:targetClass="unbajaj.QuickAction"/>
+    </shortcut>
+    <shortcut android:shortcutId="disconnect" android:enabled="true"
+        android:icon="@drawable/shortcut_disconnect"
+        android:shortcutShortLabel="@string/shortcut_disconnect">
+        <intent android:action="app.unbajaj.v2.action.DISCONNECT"
+            android:targetPackage="app.unbajaj.v2" android:targetClass="unbajaj.QuickAction"/>
+    </shortcut>
+</shortcuts>

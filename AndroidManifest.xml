@@ -1,11 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.unbajaj.v2" android:versionCode="5" android:versionName="2.3.1">
+    package="app.unbajaj.v2" android:versionCode="6" android:versionName="2.4.0">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
     <queries>
         <package android:name="com.google.android.apps.maps"/>
     </queries>
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true"/>
     <uses-feature android:name="android.software.companion_device_setup" android:required="false"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -13,14 +16,34 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE"/>
     <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND"/>
-    <application android:label="Unbajaj v2" android:icon="@drawable/route"
+    <application android:label="Unbajaj v2" android:icon="@drawable/route" android:usesCleartextTraffic="false"
         android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name="unbajaj.Dashboard" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
         </activity>
+        <activity android:name="unbajaj.Updates" android:exported="false"/>
+        <provider android:name="unbajaj.UpdateFile" android:authorities="app.unbajaj.v2.updates"
+            android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name="unbajaj.QuickAction" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" android:noHistory="true"
+            android:taskAffinity="app.unbajaj.v2.actions" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="app.unbajaj.v2.action.CONNECT"/>
+                <action android:name="app.unbajaj.v2.action.DISCONNECT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <receiver android:name="unbajaj.BikeWidget" android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bike_widget"/>
+        </receiver>
         <service android:name="unbajaj.Link" android:exported="false"
             android:foregroundServiceType="connectedDevice"/>
         <service android:name="unbajaj.Presence" android:exported="true"

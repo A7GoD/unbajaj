@@ -28,17 +28,20 @@ if not release and not store.exists():
 with tempfile.TemporaryDirectory() as path:
     tmp = Path(path)
     classes = tmp/'classes'
+    run(aapt, 'compile', '--dir', 'res', '-o', tmp/'res.zip')
+    run(aapt, 'link', '-I', android, '--manifest', 'AndroidManifest.xml', '--java', tmp,
+        '-o', tmp/'base.apk', tmp/'res.zip')
     run(jdk/'javac.exe', '--release', '8', '-Xlint:-options', '-encoding', 'UTF-8', '-classpath',
         android, '-d', classes, 'Step.java', 'Trip.java', 'Guidance.java', 'Arrival.java', 'Packet.java', 'Dashboard.java', 'Directions.java', 'Link.java',
-        'Arrows.java', 'Svg.java', 'Presence.java', 'Simulator.java')
+        'Arrows.java', 'Svg.java', 'Presence.java', 'Simulator.java', 'BikeWidget.java',
+        'QuickAction.java', 'Updates.java', 'UpdateJob.java', 'Release.java', 'UpdateFile.java',
+        tmp/'app/unbajaj/v2/R.java')
     tests = ['PacketTest', 'StepTest', 'GuidanceTest', 'ArrivalTest']
     run(jdk/'javac.exe', '-encoding', 'UTF-8', '-cp', classes, '-d', tmp, *[test+'.java' for test in tests])
     for test in tests:
         run(java, '-cp', f'{classes};{tmp}', 'unbajaj.' + test)
     run(java, '-cp', bt/'lib/d8.jar', 'com.android.tools.r8.D8', '--min-api', '33', '--lib', android,
         '--output', tmp, *classes.rglob('*.class'))
-    run(aapt, 'compile', '--dir', 'res', '-o', tmp/'res.zip')
-    run(aapt, 'link', '-I', android, '--manifest', 'AndroidManifest.xml', '-o', tmp/'base.apk', tmp/'res.zip')
     with zipfile.ZipFile(tmp/'base.apk', 'a') as out:
         out.write(tmp/'classes.dex', 'classes.dex')
     run(bt/'zipalign.exe', '-f', '4', tmp/'base.apk', tmp/'aligned.apk')
